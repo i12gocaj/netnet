@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>netnet // local network ops</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a09'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%233ff2c5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/styles.css?v=17">
+</head>
+<body data-view="inventory">
+<div class="scanlines" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<!-- ====================== TOPBAR ====================== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-text">
+      <h1>net<span>net</span></h1>
+    </div>
+  </div>
+
+  <div class="env-strip" id="env-strip">
+    <div class="env-item"><label>IFACE</label><span id="env-iface">--</span></div>
+    <div class="env-item"><label>SUBRED</label><span id="env-cidr">--</span></div>
+    <div class="env-item"><label>GATEWAY</label><span id="env-gw">--</span></div>
+    <div class="env-item"><label>HOST</label><span id="env-ip">--</span></div>
+  </div>
+
+  <div class="status-cluster">
+    <div class="ws-status" id="ws-status">
+      <span class="led" id="ws-led"></span>
+      <span id="ws-text">conectando</span>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+    <span class="tag tag-mono" id="mode-tag">conectando</span>
+  </div>
+</header>
+
+<!-- ====================== HUD METERS ====================== -->
+<section class="hud">
+  <article class="panel meter meter-sat" data-corner>
+    <header class="meter-head"><h2>Saturación</h2><span class="tag" id="sat-tag">--</span></header>
+    <div class="gauge-wrap">
+      <canvas id="gauge-sat" width="320" height="180"></canvas>
+      <div class="gauge-center">
+        <span class="gauge-value" id="sat-value">--</span>
+        <span class="gauge-unit">%</span>
+      </div>
+    </div>
+    <footer class="meter-foot">
+      <div><label>BUFFERBLOAT</label><span id="m-bloat">-- ms</span></div>
+      <div><label>PÉRDIDA</label><span id="m-loss">-- %</span></div>
+    </footer>
+  </article>
+
+  <article class="panel meter" data-corner>
+    <header class="meter-head"><h2>Tráfico</h2><span class="tag tag-mono" id="iface-tag">--</span></header>
+    <div class="traffic-rows">
+      <div class="traffic-row down">
+        <span class="arrow">DESC</span>
+        <span class="big" id="rx-value">--</span>
+        <span class="big-unit" id="rx-unit">Mbps</span>
+      </div>
+      <div class="traffic-row up">
+        <span class="arrow">SUB</span>
+        <span class="big" id="tx-value">--</span>
+        <span class="big-unit" id="tx-unit">Mbps</span>
+      </div>
+    </div>
+    <canvas id="spark-traffic" class="spark" height="64"></canvas>
+    <footer class="meter-foot">
+      <div><label>PICO ↓</label><span id="peak-down">--</span></div>
+      <div><label>PICO ↑</label><span id="peak-up">--</span></div>
+    </footer>
+  </article>
+
+  <article class="panel meter" data-corner>
+    <header class="meter-head"><h2>Latencia</h2><span class="tag" id="lat-tag">--</span></header>
+    <div class="lat-grid">
+      <div class="lat-cell"><label>INTERNET</label><span class="lat-val" id="rtt-net">--</span><i>ms</i></div>
+      <div class="lat-cell"><label>GATEWAY</label><span class="lat-val" id="rtt-gw">--</span><i>ms</i></div>
+      <div class="lat-cell"><label>JITTER</label><span class="lat-val" id="jitter">--</span><i>ms</i></div>
+      <div class="lat-cell"><label>PÉRDIDA</label><span class="lat-val" id="loss">--</span><i>%</i></div>
+    </div>
+    <canvas id="spark-rtt" class="spark" height="56"></canvas>
+  </article>
+
+  <article class="panel meter meter-dev" data-corner>
+    <header class="meter-head"><h2>Dispositivos</h2><span class="tag" id="dev-tag">--</span></header>
+    <div class="dev-stat">
+      <span class="dev-online" id="dev-online">--</span>
+      <span class="dev-slash">/</span>
+      <span class="dev-total" id="dev-total">--</span>
+    </div>
+    <div class="dev-sub">en línea ahora mismo</div>
+    <footer class="meter-foot">
+      <div><label>GESTIONADOS</label><span id="dev-managed">--</span></div>
+      <div><label>NUEVOS 24H</label><span id="dev-new">--</span></div>
+    </footer>
+  </article>
+</section>
+
+<!-- ====================== MAIN GRID ====================== -->
+<section class="panel arp-alert" id="arp-alert" hidden role="status">
+  <div><b>Radar ARP · Ha cambiado la MAC del router</b><p id="arp-detail"></p><p>Puede ser un cambio legítimo o una suplantación. Comprueba el router antes de aceptar la nueva referencia.</p></div>
+  <button class="btn" id="arp-accept">Aceptar nueva referencia</button>
+</section>
+<nav class="view-tabs" aria-label="Vistas de Netnet">
+  <button class="seg" data-view="inventory" aria-pressed="true">Inventario</button>
+  <button class="seg" data-view="connections" aria-pressed="false">Historial de dominios</button>
+</nav>
+<section class="grid" id="inventory-view">
+  <!-- Devices -->
+  <div class="panel devices" data-corner>
+    <header class="panel-head">
+      <h2>Inventario de red</h2>
+      <div class="panel-tools">
+        <input type="search" id="filter-search" aria-label="Buscar dispositivos" placeholder="nombre · IP · MAC · modelo">
+        <select id="filter-review" aria-label="Filtrar por identificación o aprobación"><option value="all">Todos</option><option value="pending">Pendientes de aprobar</option><option value="trusted">Aprobados</option><option value="unknown">Sin identificar</option><option value="ipv6">Con IPv6</option></select>
+        <button class="seg" id="filter-online" data-on="false" aria-pressed="false">solo online</button>
+        <button class="seg" id="btn-export" title="Descargar el inventario como JSON">exportar</button>
+        <span class="count" id="dev-count">0</span>
+      </div>
+    </header>
+    <p class="inventory-hint" id="inventory-hint">Buscando dispositivos…</p>
+    <details class="partial-devices" id="partial-devices" hidden>
+      <summary id="partial-summary"></summary>
+      <p>Estos equipos anuncian su IP, pero falta asociarla a una MAC. El escaneo puede completar la identidad.</p>
+      <div id="partial-list"></div>
+    </details>
+    <div class="device-list" id="device-list"></div>
+  </div>
+
+  <!-- Activity -->
+  <div class="panel events" data-corner>
+    <header class="panel-head">
+      <h2>Actividad</h2>
+      <span class="hint" id="events-hint">eventos en vivo</span>
+    </header>
+    <ul class="event-log" id="event-log"></ul>
+  </div>
+</section>
+
+<section class="panel map-view" id="connections-view" hidden>
+  <header class="panel-head"><h2>Historial de dominios</h2><button class="btn" id="map-toggle">Iniciar observación continua</button></header>
+  <div class="map-status" id="map-status">Pausado · sin caducidad al iniciarlo</div>
+  <div class="map-tools">
+    <input id="map-domain" type="search" aria-label="Filtrar por dominio observado" placeholder="dominio observado, p. ej. youtube.com">
+    <select id="map-device" aria-label="Filtrar conexiones por dispositivo"><option value="">Todos los dispositivos</option></select>
+    <select id="map-protocol" aria-label="Filtrar por protocolo"><option value="">Todos los protocolos</option><option>TCP</option><option>UDP</option></select>
+    <select id="map-evidence" aria-label="Filtrar por evidencia"><option value="">Todas las evidencias</option><option value="observed">Observado en conexión</option><option value="candidate">Solo candidato DNS</option></select>
+    <span id="map-count"></span>
+    <button class="seg" id="map-prev">Anteriores</button><button class="seg" id="map-next">Siguientes</button>
+    <button class="seg" id="map-clear">Borrar registro</button>
+  </div>
+  <p class="map-note" id="map-storage" role="status"></p>
+  <h3 class="history-title">Dominios guardados <span>Primera y última observación por dispositivo</span></h3>
+  <div class="map-rows" id="map-rows" aria-label="Historial de dominios guardados"><p class="empty">Los dominios guardados aparecerán aquí aunque la observación esté pausada.</p></div>
+  <details class="map-visual"><summary>Ver mapa de conexiones · resumen visual</summary><div class="map-graph" id="map-graph" aria-label="Resumen de hasta cinco dispositivos y seis dominios guardados"></div></details>
+</section>
+
+<!-- ====================== ACTION BAR ====================== -->
+<footer class="action-bar">
+  <div class="action-left">
+    <button class="btn" id="btn-scan"><span class="b-ico">⟳</span> Escanear ahora</button>
+    <button class="btn" id="btn-speedtest"><span class="b-ico">⌁</span> Speedtest</button>
+    <button class="btn" id="btn-audit" title="Mide el consumo de todos los equipos interceptandolos un momento. Intrusivo: parar al terminar"><span class="b-ico">◎</span> Auditar consumo</button>
+    <div class="st-result" id="st-result"></div>
+  </div>
+  <div class="action-right">
+    <div class="intercept-warn" id="intercept-warn" hidden></div>
+    <button class="btn btn-danger" id="btn-panic" title="Deshace todos los limites y bloqueos y deja la red exactamente como estaba"><span class="b-ico">⏻</span> Liberar todo</button>
+  </div>
+</footer>
+
+<!-- ====================== MODAL ====================== -->
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal-card panel" data-corner role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+    <header class="panel-head"><h2 id="modal-title">--</h2><button class="x" id="modal-close" aria-label="Cerrar">✕</button></header>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+
+<script src="/static/js/charts.js?v=17"></script>
+<script src="/static/js/ui-core.js?v=17"></script>
+<script src="/static/js/app.js?v=17"></script>
+</body>
+</html>

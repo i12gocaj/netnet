@@ -1,0 +1,14 @@
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/backups/
+.playwright-cli/
+output/
+.ruff_cache/
+.env
+.env.*
+!.env.example
